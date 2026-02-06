@@ -39,10 +39,11 @@ func (ProductModel) TableName() string { return "products" }
 
 // OrderModel is the GORM model for orders table.
 type OrderModel struct {
-	ID        uuid.UUID      `gorm:"type:uuid;primaryKey"`
-	UserID    uuid.UUID      `gorm:"type:uuid;not null;index"`
-	CreatedAt time.Time      `gorm:"not null"`
-	DeletedAt gorm.DeletedAt `gorm:"index"`
+	ID        uuid.UUID        `gorm:"type:uuid;primaryKey"`
+	UserID    uuid.UUID        `gorm:"type:uuid;not null;index"`
+	CreatedAt time.Time        `gorm:"not null"`
+	DeletedAt gorm.DeletedAt   `gorm:"index"`
+	Items     []OrderItemModel `gorm:"foreignKey:OrderID"`
 }
 
 func (OrderModel) TableName() string { return "orders" }

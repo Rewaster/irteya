@@ -2,96 +2,82 @@ package service
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"irteya/internal/domain"
-	"irteya/internal/port"
+	"irteya/internal/service/mocks"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
 
-type mockUserRepo struct {
-	createErr error
-	user      *domain.User
-}
-
-func (m *mockUserRepo) CreateUser(_ context.Context, u *domain.User) error {
-	if m.createErr != nil {
-		return m.createErr
-	}
-	m.user = u
-	return nil
-}
-
-func (m *mockUserRepo) GetUserByID(_ context.Context, id uuid.UUID) (*domain.User, error) {
-	if m.user != nil && m.user.ID == id {
-		return m.user, nil
-	}
-	return nil, nil
-}
-
-var _ port.UserRepository = (*mockUserRepo)(nil)
-
-func TestUserService_Register_ValidatesAge(t *testing.T) {
-	svc := &UserService{UserRepo: &mockUserRepo{}}
+func TestUserService_Register_ReturnsErrUserTooYoung_WhenAgeBelowMinimum(t *testing.T) {
+	// Arrange
+	userRepo := mocks.NewMockUserRepository(t)
+	sut := &UserService{UserRepo: userRepo}
 	ctx := context.Background()
 
-	_, err := svc.Register(ctx, RegisterInput{
+	// Act
+	_, err := sut.Register(ctx, RegisterInput{
 		Firstname: "Jane",
 		Lastname:  "Doe",
 		Age:       17,
 		IsMarried: false,
 		Password:  "password123",
 	})
-	if err != domain.ErrUserTooYoung {
-		t.Fatalf("expected ErrUserTooYoung, got %v", err)
-	}
+
+	// Assert
+	require.True(t, errors.Is(err, domain.ErrUserTooYoung), "expected ErrUserTooYoung, got %v", err)
 }
 
-func TestUserService_Register_ValidatesPassword(t *testing.T) {
-	svc := &UserService{UserRepo: &mockUserRepo{}}
+func TestUserService_Register_ReturnsErrPasswordTooShort_WhenPasswordTooShort(t *testing.T) {
+	// Arrange
+	userRepo := mocks.NewMockUserRepository(t)
+	sut := &UserService{UserRepo: userRepo}
 	ctx := context.Background()
 
-	_, err := svc.Register(ctx, RegisterInput{
+	// Act
+	_, err := sut.Register(ctx, RegisterInput{
 		Firstname: "Jane",
 		Lastname:  "Doe",
 		Age:       18,
 		IsMarried: false,
 		Password:  "short",
 	})
-	if err != domain.ErrPasswordTooShort {
-		t.Fatalf("expected ErrPasswordTooShort, got %v", err)
-	}
+
+	// Assert
+	require.True(t, errors.Is(err, domain.ErrPasswordTooShort), "expected ErrPasswordTooShort, got %v", err)
 }
 
-func TestUserService_Register_Success(t *testing.T) {
-	repo := &mockUserRepo{}
-	svc := &UserService{UserRepo: repo}
+func TestUserService_Register_ReturnsUserAndPersists_WhenInputValid(t *testing.T) {
+	// Arrange
+	userRepo := mocks.NewMockUserRepository(t)
+	userRepo.On("CreateUser", context.Background(), mock.MatchedBy(func(u *domain.User) bool {
+		return u.Firstname == "Jane" && u.Lastname == "Doe" && u.Age == 18 && u.PasswordHash != "" && u.PasswordHash != "password123" && u.ID != uuid.Nil
+	})).Return(nil)
+
+	sut := &UserService{UserRepo: userRepo}
 	ctx := context.Background()
 
-	u, err := svc.Register(ctx, RegisterInput{
+	// Act
+	u, err := sut.Register(ctx, RegisterInput{
 		Firstname: "Jane",
 		Lastname:  "Doe",
 		Age:       18,
 		IsMarried: false,
 		Password:  "password123",
 	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if u == nil {
-		t.Fatal("expected user")
-	}
-	if u.Firstname != "Jane" || u.Lastname != "Doe" || u.Age != 18 {
-		t.Errorf("user fields wrong: %+v", u)
-	}
-	if u.PasswordHash == "" || u.PasswordHash == "password123" {
-		t.Error("password must be hashed")
-	}
-	if u.ID == uuid.Nil {
-		t.Error("ID must be set")
-	}
-	if repo.user != u {
-		t.Error("repository should have received the same user")
-	}
+
+	// Assert
+	require.NoError(t, err)
+	require.NotNil(t, u)
+	require.Equal(t, "Jane", u.Firstname)
+	require.Equal(t, "Doe", u.Lastname)
+	require.Equal(t, 18, u.Age)
+	require.NotEmpty(t, u.PasswordHash)
+	require.NotEqual(t, "password123", u.PasswordHash)
+	require.NotEqual(t, uuid.Nil, u.ID)
+	userRepo.AssertExpectations(t)
 }

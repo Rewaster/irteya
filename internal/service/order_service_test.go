@@ -2,133 +2,140 @@ package service
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"irteya/internal/domain"
-	"irteya/internal/port"
+	"irteya/internal/service/mocks"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
 
-type mockOrderRepo struct {
-	createErr error
-	order     *domain.Order
-	byUser    []*domain.Order
-}
-
-func (m *mockOrderRepo) CreateOrder(_ context.Context, order *domain.Order, items []domain.OrderItem) error {
-	if m.createErr != nil {
-		return m.createErr
-	}
-	m.order = order
-	return nil
-}
-
-func (m *mockOrderRepo) GetOrderByID(_ context.Context, id uuid.UUID) (*domain.Order, error) {
-	if m.order != nil && m.order.ID == id {
-		return m.order, nil
-	}
-	return nil, nil
-}
-
-func (m *mockOrderRepo) ListOrdersByUserID(_ context.Context, userID uuid.UUID) ([]*domain.Order, error) {
-	return m.byUser, nil
-}
-
-type mockProductRepo struct {
-	product *domain.Product
-	listErr error
-}
-
-func (m *mockProductRepo) CreateProduct(_ context.Context, p *domain.Product) error { return nil }
-func (m *mockProductRepo) GetProductByID(_ context.Context, id uuid.UUID) (*domain.Product, error) {
-	if m.product != nil && m.product.ID == id {
-		return m.product, nil
-	}
-	return nil, nil
-}
-func (m *mockProductRepo) ListProducts(_ context.Context) ([]*domain.Product, error) {
-	if m.listErr != nil {
-		return nil, m.listErr
-	}
-	if m.product != nil {
-		return []*domain.Product{m.product}, nil
-	}
-	return nil, nil
-}
-func (m *mockProductRepo) UpdateProduct(_ context.Context, p *domain.Product) error { return nil }
-func (m *mockProductRepo) UpdateQuantity(_ context.Context, id uuid.UUID, delta int) error {
-	return nil
-}
-
-var _ port.OrderRepository = (*mockOrderRepo)(nil)
-var _ port.ProductRepository = (*mockProductRepo)(nil)
-
-func TestOrderService_PlaceOrder_OutOfStock(t *testing.T) {
-	productID := uuid.Must(uuid.NewV7())
-	productRepo := &mockProductRepo{
-		product: &domain.Product{ID: productID, Description: "x", Quantity: 0, Price: 100},
-	}
-	orderRepo := &mockOrderRepo{}
-	svc := &OrderService{OrderRepo: orderRepo, ProductRepo: productRepo}
-	ctx := context.Background()
-
-	_, err := svc.PlaceOrder(ctx, PlaceOrderInput{
-		UserID: uuid.Must(uuid.NewV7()),
-		Items:  []OrderItemInput{{ProductID: productID, Quantity: 1}},
-	})
-	if err != domain.ErrProductOutOfStock {
-		t.Fatalf("expected ErrProductOutOfStock, got %v", err)
-	}
-}
-
-func TestOrderService_PlaceOrder_InvalidQuantity(t *testing.T) {
-	productID := uuid.Must(uuid.NewV7())
-	productRepo := &mockProductRepo{
-		product: &domain.Product{ID: productID, Description: "x", Quantity: 10, Price: 100},
-	}
-	svc := &OrderService{OrderRepo: &mockOrderRepo{}, ProductRepo: productRepo}
-	ctx := context.Background()
-
-	_, err := svc.PlaceOrder(ctx, PlaceOrderInput{
-		UserID: uuid.Must(uuid.NewV7()),
-		Items:  []OrderItemInput{{ProductID: productID, Quantity: 0}},
-	})
-	if err != domain.ErrInvalidQuantity {
-		t.Fatalf("expected ErrInvalidQuantity, got %v", err)
-	}
-}
-
-func TestOrderService_PlaceOrder_Success(t *testing.T) {
+func TestOrderService_PlaceOrder_ReturnsErrProductOutOfStock_WhenProductHasZeroQuantity(t *testing.T) {
+	// Arrange
 	productID := uuid.Must(uuid.NewV7())
 	userID := uuid.Must(uuid.NewV7())
+	user := &domain.User{ID: userID}
+	product := &domain.Product{ID: productID, Description: "x", Quantity: 0, Price: 100}
+
+	userRepo := mocks.NewMockUserRepository(t)
+	userRepo.On("GetUserByID", context.Background(), userID).Return(user, nil)
+
+	productRepo := mocks.NewMockProductRepository(t)
+	productRepo.On("GetProductByID", context.Background(), productID).Return(product, nil)
+
+	orderRepo := mocks.NewMockOrderRepository(t)
+
+	sut := &OrderService{OrderRepo: orderRepo, ProductRepo: productRepo, UserRepo: userRepo}
+	ctx := context.Background()
+
+	// Act
+	_, err := sut.PlaceOrder(ctx, PlaceOrderInput{
+		UserID: userID,
+		Items:  []OrderItemInput{{ProductID: productID, Quantity: 1}},
+	})
+
+	// Assert
+	require.True(t, errors.Is(err, domain.ErrProductOutOfStock), "expected ErrProductOutOfStock, got %v", err)
+	userRepo.AssertExpectations(t)
+	productRepo.AssertExpectations(t)
+}
+
+func TestOrderService_PlaceOrder_ReturnsErrInvalidQuantity_WhenQuantityIsZero(t *testing.T) {
+	// Arrange: PlaceOrder returns ErrInvalidQuantity before calling any repo
+	productID := uuid.Must(uuid.NewV7())
+	userID := uuid.Must(uuid.NewV7())
+
+	userRepo := mocks.NewMockUserRepository(t)
+	productRepo := mocks.NewMockProductRepository(t)
+	orderRepo := mocks.NewMockOrderRepository(t)
+
+	sut := &OrderService{OrderRepo: orderRepo, ProductRepo: productRepo, UserRepo: userRepo}
+	ctx := context.Background()
+
+	// Act
+	_, err := sut.PlaceOrder(ctx, PlaceOrderInput{
+		UserID: userID,
+		Items:  []OrderItemInput{{ProductID: productID, Quantity: 0}},
+	})
+
+	// Assert
+	require.True(t, errors.Is(err, domain.ErrInvalidQuantity), "expected ErrInvalidQuantity, got %v", err)
+}
+
+func TestOrderService_PlaceOrder_ReturnsErrUserNotFound_WhenUserDoesNotExist(t *testing.T) {
+	// Arrange
+	productID := uuid.Must(uuid.NewV7())
+	userID := uuid.Must(uuid.NewV7())
+
+	userRepo := mocks.NewMockUserRepository(t)
+	userRepo.On("GetUserByID", context.Background(), userID).Return(nil, nil)
+
+	productRepo := mocks.NewMockProductRepository(t)
+	orderRepo := mocks.NewMockOrderRepository(t)
+
+	sut := &OrderService{OrderRepo: orderRepo, ProductRepo: productRepo, UserRepo: userRepo}
+	ctx := context.Background()
+
+	// Act
+	_, err := sut.PlaceOrder(ctx, PlaceOrderInput{
+		UserID: userID,
+		Items:  []OrderItemInput{{ProductID: productID, Quantity: 1}},
+	})
+
+	// Assert
+	require.True(t, errors.Is(err, domain.ErrUserNotFound), "expected ErrUserNotFound, got %v", err)
+	userRepo.AssertExpectations(t)
+}
+
+func TestOrderService_PlaceOrder_ReturnsOrderWithItems_WhenInputIsValid(t *testing.T) {
+	// Arrange
+	productID := uuid.Must(uuid.NewV7())
+	userID := uuid.Must(uuid.NewV7())
+	user := &domain.User{ID: userID}
 	product := &domain.Product{
 		ID: productID, Description: "Widget", Tags: []string{"a", "b"},
 		Quantity: 10, Price: 999,
 	}
-	productRepo := &mockProductRepo{product: product}
-	orderRepo := &mockOrderRepo{}
-	svc := &OrderService{OrderRepo: orderRepo, ProductRepo: productRepo}
+
+	userRepo := mocks.NewMockUserRepository(t)
+	userRepo.On("GetUserByID", context.Background(), userID).Return(user, nil)
+
+	productRepo := mocks.NewMockProductRepository(t)
+	productRepo.On("GetProductByID", context.Background(), productID).Return(product, nil)
+
+	orderID := uuid.Must(uuid.NewV7())
+	orderRepo := mocks.NewMockOrderRepository(t)
+	orderRepo.On("CreateOrder", mock.Anything, mock.Anything, mock.Anything).Return(nil)
+	orderRepo.On("GetOrderByID", mock.Anything, mock.Anything).Return(&domain.Order{
+		ID: orderID, UserID: userID,
+		Items: []domain.OrderItem{
+			{OrderID: orderID, ProductID: productID, Quantity: 2, UnitPrice: 999, ProductDescription: "Widget", ProductTagsSnapshot: []string{"a", "b"}},
+		},
+	}, nil)
+
+	productRepo.On("UpdateQuantity", context.Background(), productID, -2).Return(nil)
+
+	sut := &OrderService{OrderRepo: orderRepo, ProductRepo: productRepo, UserRepo: userRepo}
 	ctx := context.Background()
 
-	order, err := svc.PlaceOrder(ctx, PlaceOrderInput{
+	// Act
+	order, err := sut.PlaceOrder(ctx, PlaceOrderInput{
 		UserID: userID,
 		Items:  []OrderItemInput{{ProductID: productID, Quantity: 2}},
 	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if order == nil {
-		t.Fatal("expected order")
-	}
-	if order.UserID != userID {
-		t.Errorf("order user_id: got %v", order.UserID)
-	}
-	if len(order.Items) != 1 {
-		t.Fatalf("expected 1 item, got %d", len(order.Items))
-	}
-	item := order.Items[0]
-	if item.Quantity != 2 || item.UnitPrice != 999 || item.ProductDescription != "Widget" {
-		t.Errorf("item snapshot wrong: %+v", item)
-	}
+
+	// Assert
+	require.NoError(t, err)
+	require.NotNil(t, order)
+	require.Equal(t, userID, order.UserID)
+	require.Len(t, order.Items, 1)
+	require.Equal(t, 2, order.Items[0].Quantity)
+	require.Equal(t, int64(999), order.Items[0].UnitPrice)
+	require.Equal(t, "Widget", order.Items[0].ProductDescription)
+	orderRepo.AssertExpectations(t)
+	productRepo.AssertExpectations(t)
+	userRepo.AssertExpectations(t)
 }

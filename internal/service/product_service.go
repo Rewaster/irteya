@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"irteya/internal/domain"
-	"irteya/internal/port"
 
 	"github.com/google/uuid"
 )
@@ -28,7 +27,7 @@ type UpdateProductInput struct {
 
 // ProductService holds business logic for products.
 type ProductService struct {
-	ProductRepo port.ProductRepository
+	ProductRepo domain.ProductRepository
 }
 
 // CreateProduct creates a new product (for seeding/admin).

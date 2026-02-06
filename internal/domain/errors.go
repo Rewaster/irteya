@@ -7,5 +7,6 @@ var (
 	ErrPasswordTooShort  = errors.New("password must be at least 8 characters")
 	ErrProductOutOfStock = errors.New("product is out of stock")
 	ErrNotFound          = errors.New("not found")
+	ErrUserNotFound      = errors.New("user not found")
 	ErrInvalidQuantity   = errors.New("quantity must be positive")
 )

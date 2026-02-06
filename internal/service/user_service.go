@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"irteya/internal/domain"
-	"irteya/internal/port"
 
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
@@ -19,7 +18,7 @@ const (
 
 // UserService holds business logic for users.
 type UserService struct {
-	UserRepo port.UserRepository
+	UserRepo domain.UserRepository
 }
 
 // RegisterInput is the service-layer input for registration (maps from API DTO).

@@ -82,10 +82,12 @@ func (db *DB) GetOrderByID(ctx context.Context, id uuid.UUID) (*domain.Order, er
 	return o, nil
 }
 
-// ListOrdersByUserID returns all orders for a user (with items).
+// ListOrdersByUserID returns all orders for a user (with items). Uses Preload to fetch items in a single batch (IN query) to avoid N+1.
 func (db *DB) ListOrdersByUserID(ctx context.Context, userID uuid.UUID) ([]*domain.Order, error) {
 	var ordModels []OrderModel
-	if err := db.Gorm.WithContext(ctx).Where("user_id = ?", userID).Order("created_at DESC").Find(&ordModels).Error; err != nil {
+	if err := db.Gorm.WithContext(ctx).Preload("Items", func(g *gorm.DB) *gorm.DB {
+		return g.Order("id")
+	}).Where("user_id = ?", userID).Order("created_at DESC").Find(&ordModels).Error; err != nil {
 		return nil, fmt.Errorf("list orders by user: %w", err)
 	}
 	orders := make([]*domain.Order, 0, len(ordModels))
@@ -96,12 +98,8 @@ func (db *DB) ListOrdersByUserID(ctx context.Context, userID uuid.UUID) ([]*doma
 			UserID:    ord.UserID,
 			CreatedAt: ord.CreatedAt,
 		}
-		var itemModels []OrderItemModel
-		if err := db.Gorm.WithContext(ctx).Where("order_id = ?", ord.ID).Order("id").Find(&itemModels).Error; err != nil {
-			return nil, fmt.Errorf("list order items: %w", err)
-		}
-		for j := range itemModels {
-			o.Items = append(o.Items, domainOrderItemFromModel(&itemModels[j]))
+		for j := range ord.Items {
+			o.Items = append(o.Items, domainOrderItemFromModel(&ord.Items[j]))
 		}
 		orders = append(orders, o)
 	}

@@ -6,15 +6,15 @@ import (
 	"time"
 
 	"irteya/internal/domain"
-	"irteya/internal/port"
 
 	"github.com/google/uuid"
 )
 
 // OrderService holds business logic for orders.
 type OrderService struct {
-	OrderRepo   port.OrderRepository
-	ProductRepo port.ProductRepository
+	OrderRepo   domain.OrderRepository
+	ProductRepo domain.ProductRepository
+	UserRepo    domain.UserRepository
 }
 
 // OrderItemInput is a single product+quantity for placing an order.
@@ -29,7 +29,7 @@ type PlaceOrderInput struct {
 	Items  []OrderItemInput
 }
 
-// PlaceOrder creates an order with one or more line items. Validates stock and preserves product history in order_items.
+// PlaceOrder creates an order with one or more line items. Validates user exists, stock, and preserves product history in order_items.
 func (s *OrderService) PlaceOrder(ctx context.Context, in PlaceOrderInput) (*domain.Order, error) {
 	if len(in.Items) == 0 {
 		return nil, domain.ErrInvalidQuantity
@@ -39,6 +39,13 @@ func (s *OrderService) PlaceOrder(ctx context.Context, in PlaceOrderInput) (*dom
 		if items[i].Quantity <= 0 {
 			return nil, domain.ErrInvalidQuantity
 		}
+	}
+	user, err := s.UserRepo.GetUserByID(ctx, in.UserID)
+	if err != nil {
+		return nil, fmt.Errorf("get user: %w", err)
+	}
+	if user == nil {
+		return nil, domain.ErrUserNotFound
 	}
 	orderItems := make([]domain.OrderItem, 0, len(items))
 	for i := range items {

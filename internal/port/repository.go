@@ -1,31 +1,14 @@
+// Package port re-exports domain port interfaces for backward compatibility.
+// New code should use domain.UserRepository, domain.OrderRepository, etc. directly.
 package port
 
-import (
-	"context"
+import "irteya/internal/domain"
 
-	"irteya/internal/domain"
+// UserRepository is the port for user persistence. Prefer domain.UserRepository.
+type UserRepository = domain.UserRepository
 
-	"github.com/google/uuid"
-)
+// ProductRepository is the port for product persistence. Prefer domain.ProductRepository.
+type ProductRepository = domain.ProductRepository
 
-// UserRepository defines data access for users.
-type UserRepository interface {
-	CreateUser(ctx context.Context, u *domain.User) error
-	GetUserByID(ctx context.Context, id uuid.UUID) (*domain.User, error)
-}
-
-// ProductRepository defines data access for products.
-type ProductRepository interface {
-	CreateProduct(ctx context.Context, p *domain.Product) error
-	GetProductByID(ctx context.Context, id uuid.UUID) (*domain.Product, error)
-	ListProducts(ctx context.Context) ([]*domain.Product, error)
-	UpdateProduct(ctx context.Context, p *domain.Product) error
-	UpdateQuantity(ctx context.Context, id uuid.UUID, delta int) error
-}
-
-// OrderRepository defines data access for orders.
-type OrderRepository interface {
-	CreateOrder(ctx context.Context, order *domain.Order, items []domain.OrderItem) error
-	GetOrderByID(ctx context.Context, id uuid.UUID) (*domain.Order, error)
-	ListOrdersByUserID(ctx context.Context, userID uuid.UUID) ([]*domain.Order, error)
-}
+// OrderRepository is the port for order persistence. Prefer domain.OrderRepository.
+type OrderRepository = domain.OrderRepository

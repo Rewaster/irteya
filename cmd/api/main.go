@@ -50,7 +50,7 @@ func main() {
 	repo := repository.NewRepository(db)
 	userSvc := &service.UserService{UserRepo: repo}
 	productSvc := &service.ProductService{ProductRepo: repo}
-	orderSvc := &service.OrderService{OrderRepo: repo, ProductRepo: repo}
+	orderSvc := &service.OrderService{OrderRepo: repo, ProductRepo: repo, UserRepo: repo}
 
 	router := api.NewRouter(logger, userSvc, productSvc, orderSvc)
 	router.Get("/swagger/*", httpSwagger.WrapHandler)

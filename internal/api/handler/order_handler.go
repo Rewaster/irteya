@@ -54,6 +54,9 @@ func (h *OrderHandler) PlaceOrder(w http.ResponseWriter, r *http.Request) {
 	order, err := h.OrderService.PlaceOrder(r.Context(), in)
 	if err != nil {
 		switch {
+		case errors.Is(err, domain.ErrUserNotFound):
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
+			return
 		case errors.Is(err, domain.ErrNotFound):
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "product not found"})
 			return

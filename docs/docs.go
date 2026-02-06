@@ -13,9 +13,9 @@ const docTemplate = `{
   "host": "localhost:8080",
   "basePath": "/",
   "paths": {
-    "/users/register": {
+    "/users": {
       "post": {
-        "summary": "Register a new user",
+        "summary": "Register a new user (create user)",
         "description": "Creates a user. Age must be at least 18 and password at least 8 characters.",
         "consumes": ["application/json"],
         "produces": ["application/json"],

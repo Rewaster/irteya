@@ -1,0 +1,23 @@
+all: false
+
+# Generate mocks into a single shared mocks package under internal/service/mocks
+dir: internal/service/mocks
+pkgname: mocks
+
+filename: mocks.go
+force-file-write: true
+formatter: goimports
+generate: true
+include-auto-generated: false
+log-level: info
+structname: '{{.Mock}}{{.InterfaceName}}'
+recursive: false
+require-template-schema-exists: true
+template: testify
+template-schema: '{{.Template}}.schema.json'
+
+# Tell mockery to look for interfaces in the domain layer (rooted at module "irteya")
+packages:
+  irteya/internal/domain:
+    config:
+      all: true

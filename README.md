@@ -1,6 +1,6 @@
 # Тестовое задание для Иртеи
 
-Сервис на Go + PostgreSQL, построенный с использованием гексагональной архитектуры: API → Service → Repository.
+Сервис на Go + PostgreSQL, построенный с использованием гексагональной архитектуры: API - Service - Repository.
 
 ## Архитектура
 
@@ -8,14 +8,14 @@
 проект специально организован так, чтобы в нем потенциально можно было перейти на gRPC при необходимости. В связи с потенциальной масштабируемостью так же был выбран GORM вместо pgx.
 
 - **API layer** (`internal/api/`) – HTTP хэндлеры (chi), DTO для запросов. Получает реквесты, переводит в данные service layer, возвращает JSON.
-- **Service layer** (`internal/service/`) – Бизнес - логика (в нашем случае возраст >= 18, пароль ≥ 8 символов, без товаров не на складе). Переводит в данные Port layer.
-- **Repository layer** (`internal/repository/`) – Доступ к данным; имплементирует `port.*Repository` и использует **GORM** для PostgreSQL (модели находятся в `internal/repository/postgres/models.go`, схема применяется через AutoMigrate).
-- **Domain** (`internal/domain/`) – Основные сущности (User, Product, Order, OrderItem) и ошибки.
-- **Port** (`internal/port/`) – Интерфейсы для репозиториев.
+- **Service layer** (`internal/service/`) – Бизнес - логика (в нашем случае возраст >= 18, пароль >= 8 символов, без товаров не на складе). Переводит в данные Port layer.
+- **Repository layer** (`internal/repository/`) – Доступ к данным; имплементирует интерфейсы портов из domain и использует **GORM** для PostgreSQL (модели в `internal/repository/postgres/models.go`, схема через AutoMigrate).
+- **Domain** (`internal/domain/`) – Сущности (User, Product, Order, OrderItem), ошибки и **порты** (интерфейсы репозиториев в `domain/ports.go`).
+- **Port** (`internal/port/`) – Реэкспорт интерфейсов domain для обратной совместимости.
 
-Пайплайн: **HTTP → DTO → Service (domain input) → Port (repository interface) → Postgres**. У каждого слоя свои типы; маппинг происходит на пересечении слоев.
+Пайплайн: **HTTP - DTO - Service (domain input) - Port (repository interface) - Postgres**. У каждого слоя свои типы; маппинг происходит на пересечении слоев.
 
-Middleware: **Logging** (с использованием request context/ID), **Recovery** (panic → 500). 
+Middleware: **Logging** (с использованием request context/ID), **Recovery** (panic - 500). 
 
 **Graceful shutdown** на SIGINT/SIGTERM. 
 
@@ -23,16 +23,17 @@ Middleware: **Logging** (с использованием request context/ID), **
 
 ## Сущности
 
-| Сущность | Поля                                                                                         |
-|----------|----------------------------------------------------------------------------------------------|
-| User     | id, firstname, lastname, fullname (firstname + lastname), age, is_married, password (hashed) |
-| Product  | id, description, tags, quantity, price                                                       |
-| Order    | id, user_id, created_at, items (with historical product snapshot)                            |
+| Сущность | Поля                                                                                                                                |
+|----------|-------------------------------------------------------------------------------------------------------------------------------------|
+| User     | id, firstname, lastname, fullname (firstname + lastname), age, is_married, password (хеш)                                           |
+| Product  | id, description, tags, quantity, price                                                                                              |
+| Order    | id, user_id, created_at, items (с историческим снепшотом продукта - список из OrderItem) <br/>                                      |
+| OrderItem    | id, order_id, product_id, quantity, unit_price, product_description, product_tags_snapshot (последние три - снепшот истории)  <br/> |
 
 ## Требования по задаче
 
-- Регистрация пользователя (возраст >= 18, password >= 8 characters).
-- Пользователь может заказать продукт; у пользователя может быть несколько заказов; заказ может содержать (один) продукт.
+- Регистрация пользователя (возраст >= 18, password >= 8 символов).
+- Пользователь может заказать продукт; у пользователя может быть несколько заказов; заказ может содержать несколько продуктов.
 - Продукты не в наличии заказать нельзя.
 - История заказов и продуктов сохраняется в таблице `order_items` (unit_price, product_description_snapshot, product_tags_snapshot).
 
@@ -40,7 +41,7 @@ Middleware: **Logging** (с использованием request context/ID), **
 
 - Go 1.22+
 - Развернутый PostgreSQL (необходимо сначала создать DB, по умолчанию имя DB irteya)
-- Docker (для запуска через docker-compose)
+- Docker (для запуска через docker-compose - для этого запуска развернутый PostgreSQL не требуется)
 
 ## Запуск локально
 
@@ -79,10 +80,10 @@ golangci-lint run
 ## Тесты
 
 ```bash
-go test ./...
+go test ./internal/service/...
 ```
 
-Тестами покрыты: `UserService.Register` и `OrderService.PlaceOrder`.
+Для перегенерации моков потребуется [mockery](https://github.com/vektra/mockery) - устанавливается отдельно по инструкции из репозитория.
 
 ## REST API
 
@@ -90,7 +91,7 @@ go test ./...
 
 | Method | Path | Description                                                                             |
 |--------|------|-----------------------------------------------------------------------------------------|
-| POST   | /users/register | Регистрация пользователя (тело запроса: firstname, lastname, age, is_married, password) |
+| POST   | /users | Регистрация пользователя (тело запроса: firstname, lastname, age, is_married, password) |
 | GET    | /users/{id} | Получение информации о пользователе                                                     |
 | POST   | /products | Создание продукта (тело запроса: description, tags, quantity, price)                    |
 | GET    | /products | Получение списка продуктов                                                              |
@@ -98,3 +99,4 @@ go test ./...
 | POST   | /users/{user_id}/orders | Создание заказа (тело запроса: product_id, quantity)                                    |
 | GET    | /users/{user_id}/orders | Получение списка заказов пользователя                                                   |
 | GET    | /orders/{id} | Получение информации о заказе                                                           |
+| PATCH  | /products/{id} | Обновление информации о продукте (поддерживает обновление одного поля)                  |

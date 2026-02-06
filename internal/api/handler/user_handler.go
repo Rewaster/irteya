@@ -18,7 +18,7 @@ type UserHandler struct {
 	UserService *service.UserService
 }
 
-// Register creates a new user (API: POST /users/register).
+// Register creates a new user (API: POST /users).
 func (h *UserHandler) Register(w http.ResponseWriter, r *http.Request) {
 	var req dto.RegisterUserRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {

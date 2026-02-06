@@ -31,7 +31,7 @@ func NewRouter(
 	oh := &handler.OrderHandler{OrderService: orderSvc}
 
 	r.Route("/users", func(r chi.Router) {
-		r.Post("/register", uh.Register)
+		r.Post("/", uh.Register)
 		r.Get("/{id}", uh.GetUser)
 		r.Route("/{user_id}/orders", func(r chi.Router) {
 			r.Post("/", oh.PlaceOrder)
